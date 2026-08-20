@@ -20,7 +20,7 @@ def test_divide_ok():
     assert response.json() == {"result": 5.0}
 
 
-def test_divide_by_zero_returns_500_and_message():
+def test_divide_by_zero_returns_400_and_message():
     response = client.get("/divide", params={"a": 1, "b": 0})
     assert response.status_code == 400
     body = response.json()
