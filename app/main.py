@@ -1,6 +1,6 @@
 """
 FastAPI Demo Web Service
-故意保留一个可复现的 Bug：GET /divide?a=1&b=0 → ZeroDivisionError
+GET /divide 的除数为零异常由全局异常处理器转换为客户端错误。
 """
 
 import traceback
@@ -36,7 +36,7 @@ app = FastAPI(
 async def global_exception_handler(request: Request, exc: Exception):
     """
     捕获所有未处理异常，提取结构化信息后上传腾讯云 CLS。
-    上传失败不影响响应，服务继续正常返回 500。
+    上传失败不影响响应；除数为零返回 400，其他异常返回 500。
     """
     tb = traceback.format_exc()
     error_info = {
@@ -61,8 +61,9 @@ async def global_exception_handler(request: Request, exc: Exception):
             error_info["exception_message"],
         )
 
+    status_code = 400 if isinstance(exc, ZeroDivisionError) else 500
     return JSONResponse(
-        status_code=500,
+        status_code=status_code,
         content={
             "error": error_info["exception_type"],
             "message": error_info["exception_message"],
@@ -82,6 +83,6 @@ def health():
 def divide(a: int, b: int):
     """
     除法接口。
-    BUG: 当 b=0 时触发 ZeroDivisionError，故意未做参数校验。
+    当 b=0 时触发的 ZeroDivisionError 由全局异常处理器转换为客户端错误。
     """
     return {"result": a / b}
