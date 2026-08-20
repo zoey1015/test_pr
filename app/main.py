@@ -1,13 +1,14 @@
 """
 FastAPI Demo Web Service
-GET /divide 的除数为零异常由全局异常处理器转换为客户端错误。
+GET /divide 对 b=0 做前置参数校验，作为客户端输入错误返回 422，
+不再触发未处理异常，也不会写 CLS ERROR 日志。
 """
 
 import traceback
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from app.cls_logger import upload_error_log
@@ -35,8 +36,9 @@ app = FastAPI(
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     """
-    捕获所有未处理异常，提取结构化信息后上传腾讯云 CLS。
-    上传失败不影响响应；除数为零返回 400，其他异常返回 500。
+    捕获所有未预期异常，提取结构化信息后上传腾讯云 CLS，统一返回 500。
+    上传失败不影响响应，服务继续正常返回 500。
+    可预期的客户端输入错误（如除零）应在路由层校验，不走这里。
     """
     tb = traceback.format_exc()
     error_info = {
@@ -61,9 +63,8 @@ async def global_exception_handler(request: Request, exc: Exception):
             error_info["exception_message"],
         )
 
-    status_code = 400 if isinstance(exc, ZeroDivisionError) else 500
     return JSONResponse(
-        status_code=status_code,
+        status_code=500,
         content={
             "error": error_info["exception_type"],
             "message": error_info["exception_message"],
@@ -83,6 +84,11 @@ def health():
 def divide(a: int, b: int):
     """
     除法接口。
-    当 b=0 时触发的 ZeroDivisionError 由全局异常处理器转换为客户端错误。
+    b=0 是可预期的客户端输入错误，前置校验后返回 422，不触发未处理异常。
     """
+    if b == 0:
+        raise HTTPException(
+            status_code=422,
+            detail="division by zero: 除数 b 不能为 0",
+        )
     return {"result": a / b}
